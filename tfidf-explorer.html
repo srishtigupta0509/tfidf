@@ -1,0 +1,1471 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Treasure Map TF-IDF Explorer</title>
+<link href="https://fonts.googleapis.com/css2?family=Cinzel+Decorative:wght@400;700&family=Cinzel:wght@400;600;700&family=IM+Fell+English:ital@0;1&family=Crimson+Pro:ital,wght@0,400;0,600;1,400&display=swap" rel="stylesheet">
+<style>
+/* ==============================
+   DESIGN TOKENS
+   ============================== */
+:root {
+  --bg-1: #2A0D6B;
+  --bg-2: #7C3AED;
+  --bg-3: #4C1D95;
+  --purple-deep: #1E0A4A;
+  --purple-dark: #4C1D95;
+  --purple-main: #7C3AED;
+  --purple-mid: #8B5CF6;
+  --purple-light: #A78BFA;
+  --purple-pale: #C4B5FD;
+  --purple-ghost: rgba(167,139,250,0.15);
+  --gold: #F59E0B;
+  --gold-light: #FCD34D;
+  --gold-pale: #FEF3C7;
+  --gold-dark: #B45309;
+  --gold-glow: rgba(245,158,11,0.45);
+  --parchment: #FEF9EE;
+  --parchment-mid: #FEF3C7;
+  --parchment-warm: #FDE68A;
+  --parchment-edge: #D97706;
+  --parchment-text: #3B1A00;
+  --parchment-ink: #1C0A00;
+  --green-strong: #059669;
+  --green-glow: rgba(5,150,105,0.5);
+  --amber-mid: #D97706;
+  --gray-noise: #6B7280;
+  --glass-bg: rgba(255,255,255,0.06);
+  --glass-border: rgba(167,139,250,0.25);
+  --glass-border-gold: rgba(245,158,11,0.35);
+  --shadow-deep: 0 20px 60px rgba(0,0,0,0.5);
+  --shadow-gold: 0 0 30px rgba(245,158,11,0.4);
+}
+
+/* ==============================
+   RESET & BASE
+   ============================== */
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+  font-family: 'Crimson Pro', Georgia, serif;
+  background: radial-gradient(ellipse at 20% 10%, #5B21B6 0%, #3D1275 35%, #1E0A4A 70%),
+              linear-gradient(160deg, #3D1275 0%, #7C3AED 55%, #4C1D95 100%);
+  background-attachment: fixed;
+  min-height: 100vh;
+  color: #F5F3FF;
+  overflow-x: hidden;
+  position: relative;
+}
+
+/* Starfield overlay */
+body::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  background-image:
+    radial-gradient(1px 1px at 10% 15%, rgba(255,255,255,0.6) 0%, transparent 100%),
+    radial-gradient(1px 1px at 25% 40%, rgba(255,255,255,0.4) 0%, transparent 100%),
+    radial-gradient(1px 1px at 40% 8%, rgba(255,255,255,0.5) 0%, transparent 100%),
+    radial-gradient(1px 1px at 55% 30%, rgba(255,255,255,0.3) 0%, transparent 100%),
+    radial-gradient(1px 1px at 70% 18%, rgba(255,255,255,0.6) 0%, transparent 100%),
+    radial-gradient(1px 1px at 80% 45%, rgba(255,255,255,0.4) 0%, transparent 100%),
+    radial-gradient(1px 1px at 92% 12%, rgba(255,255,255,0.5) 0%, transparent 100%),
+    radial-gradient(1px 1px at 15% 65%, rgba(255,255,255,0.3) 0%, transparent 100%),
+    radial-gradient(1px 1px at 35% 75%, rgba(255,255,255,0.4) 0%, transparent 100%),
+    radial-gradient(1px 1px at 60% 60%, rgba(255,255,255,0.5) 0%, transparent 100%),
+    radial-gradient(1px 1px at 85% 70%, rgba(255,255,255,0.3) 0%, transparent 100%),
+    radial-gradient(2px 2px at 48% 52%, rgba(245,158,11,0.4) 0%, transparent 100%),
+    radial-gradient(2px 2px at 72% 38%, rgba(167,139,250,0.4) 0%, transparent 100%);
+  pointer-events: none;
+  z-index: 0;
+}
+
+body > * { position: relative; z-index: 1; }
+
+/* ==============================
+   HEADER
+   ============================== */
+.app-header {
+  background: linear-gradient(135deg, rgba(30,10,74,0.95) 0%, rgba(76,29,149,0.85) 100%);
+  border-bottom: 2px solid var(--gold);
+  padding: 18px 28px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 14px;
+  box-shadow: 0 4px 30px rgba(0,0,0,0.4), 0 1px 0 rgba(245,158,11,0.3);
+  position: sticky;
+  top: 0;
+  z-index: 50;
+  backdrop-filter: blur(20px);
+}
+
+.header-left { display: flex; flex-direction: column; gap: 2px; }
+
+.app-title {
+  font-family: 'Cinzel Decorative', serif;
+  font-size: clamp(1.1rem, 2.5vw, 1.65rem);
+  color: var(--gold-light);
+  text-shadow: 0 0 30px var(--gold-glow), 0 2px 8px rgba(0,0,0,0.6);
+  letter-spacing: 1px;
+  line-height: 1.2;
+}
+
+.app-subtitle {
+  font-family: 'IM Fell English', serif;
+  font-size: 0.85rem;
+  color: var(--purple-pale);
+  font-style: italic;
+}
+
+.stage-tracker {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.stage-step {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 14px;
+  border-radius: 24px;
+  border: 1.5px solid var(--glass-border);
+  font-family: 'Cinzel', serif;
+  font-size: 0.72rem;
+  color: var(--purple-pale);
+  transition: all 0.4s ease;
+  white-space: nowrap;
+}
+
+.stage-num {
+  width: 20px; height: 20px;
+  border-radius: 50%;
+  background: rgba(255,255,255,0.1);
+  display: flex; align-items: center; justify-content: center;
+  font-size: 0.75rem;
+  font-weight: 700;
+  transition: all 0.4s;
+}
+
+.stage-step.active {
+  background: linear-gradient(135deg, var(--gold-dark), var(--gold));
+  border-color: var(--gold-light);
+  color: #1C0A00;
+  box-shadow: 0 0 20px var(--gold-glow);
+}
+.stage-step.active .stage-num { background: rgba(0,0,0,0.2); color: #1C0A00; }
+
+.stage-step.done {
+  background: linear-gradient(135deg, #065F46, #059669);
+  border-color: #34D399;
+  color: white;
+}
+.stage-step.done .stage-num { background: rgba(255,255,255,0.2); }
+
+.stage-arrow { color: var(--purple-light); font-size: 0.8rem; opacity: 0.6; }
+
+/* ==============================
+   MAIN CONTAINER
+   ============================== */
+.app-main {
+  max-width: 1380px;
+  margin: 0 auto;
+  padding: 24px 20px 40px;
+}
+
+/* ==============================
+   SET BANNER
+   ============================== */
+.set-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 22px;
+  padding: 16px 22px;
+  background: var(--glass-bg);
+  border: 1px solid var(--glass-border-gold);
+  border-radius: 14px;
+  backdrop-filter: blur(10px);
+  flex-wrap: wrap;
+}
+
+.set-info { display: flex; align-items: center; gap: 14px; }
+
+.set-emoji {
+  font-size: 2.4rem;
+  line-height: 1;
+  filter: drop-shadow(0 0 12px rgba(245,158,11,0.5));
+}
+
+.set-text-group { display: flex; flex-direction: column; gap: 3px; }
+
+.set-name {
+  font-family: 'Cinzel', serif;
+  font-size: 1.25rem;
+  color: var(--gold-light);
+  letter-spacing: 0.5px;
+}
+
+.set-story {
+  font-family: 'IM Fell English', serif;
+  font-size: 0.9rem;
+  color: var(--purple-pale);
+  font-style: italic;
+  max-width: 650px;
+  line-height: 1.4;
+}
+
+.set-counter {
+  font-family: 'Cinzel', serif;
+  font-size: 0.8rem;
+  color: var(--gold);
+  white-space: nowrap;
+  padding: 6px 14px;
+  border: 1px solid var(--glass-border-gold);
+  border-radius: 20px;
+}
+
+/* ==============================
+   MAPS GRID
+   ============================== */
+.maps-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 18px;
+  margin-bottom: 22px;
+}
+
+@media (max-width: 860px) { .maps-grid { grid-template-columns: 1fr; } }
+
+.map-panel {
+  background: var(--parchment);
+  border-radius: 14px;
+  overflow: hidden;
+  box-shadow: var(--shadow-deep), inset 0 0 60px rgba(245,158,11,0.06);
+  border: 3px solid var(--parchment-warm);
+  position: relative;
+  transition: transform 0.25s ease, box-shadow 0.25s ease;
+}
+
+.map-panel:hover {
+  transform: translateY(-3px);
+  box-shadow: var(--shadow-deep), 0 0 40px rgba(245,158,11,0.15);
+}
+
+/* Parchment texture effect */
+.map-panel::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(ellipse at 10% 20%, rgba(210,160,60,0.08) 0%, transparent 50%),
+    radial-gradient(ellipse at 90% 80%, rgba(160,100,20,0.06) 0%, transparent 50%),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='100' height='100'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.03'/%3E%3C/svg%3E");
+  pointer-events: none;
+  border-radius: 11px;
+  z-index: 1;
+}
+
+.map-panel-header {
+  padding: 11px 16px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  position: relative;
+  z-index: 2;
+}
+
+.map-icon { font-size: 1.25rem; }
+
+.map-title {
+  font-family: 'Cinzel', serif;
+  font-size: 0.85rem;
+  color: #FEF3C7;
+  letter-spacing: 0.5px;
+  flex: 1;
+}
+
+.map-word-count {
+  font-size: 0.7rem;
+  color: rgba(254,243,199,0.65);
+  font-family: 'Crimson Pro', serif;
+}
+
+.map-body {
+  padding: 14px 14px 10px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  min-height: 140px;
+  align-content: flex-start;
+  position: relative;
+  z-index: 2;
+}
+
+.map-compass {
+  position: absolute;
+  bottom: 8px;
+  right: 10px;
+  font-size: 1.4rem;
+  opacity: 0.18;
+  z-index: 1;
+  pointer-events: none;
+  transform: rotate(15deg);
+}
+
+/* ==============================
+   WORD TOKENS
+   ============================== */
+.word-token {
+  display: inline-flex;
+  align-items: center;
+  padding: 5px 13px;
+  background: rgba(180,120,20,0.1);
+  border: 1.5px solid rgba(180,120,20,0.28);
+  border-radius: 22px;
+  color: var(--parchment-text);
+  font-family: 'Crimson Pro', serif;
+  font-size: 0.92rem;
+  cursor: pointer;
+  transition: all 0.18s ease;
+  user-select: none;
+  position: relative;
+}
+
+.word-token:hover {
+  background: rgba(124,58,237,0.13);
+  border-color: var(--purple-main);
+  color: var(--purple-dark);
+  transform: translateY(-2px);
+  box-shadow: 0 4px 14px rgba(124,58,237,0.22);
+}
+
+.word-token.selected {
+  background: var(--purple-main);
+  border-color: var(--purple-light);
+  color: #fff;
+  box-shadow: 0 0 18px rgba(124,58,237,0.55), 0 4px 12px rgba(0,0,0,0.2);
+  transform: translateY(-2px);
+}
+
+.word-token.cross-map-highlight {
+  background: rgba(245,158,11,0.22);
+  border-color: var(--gold);
+  color: var(--parchment-ink);
+  box-shadow: 0 0 16px rgba(245,158,11,0.45);
+  transform: translateY(-2px);
+}
+
+.word-token.strong-clue {
+  background: linear-gradient(135deg, #065F46, #059669);
+  border-color: #34D399;
+  color: #fff;
+  box-shadow: 0 0 18px rgba(5,150,105,0.55);
+  animation: glowPulse 2.2s ease-in-out infinite;
+}
+
+.word-token.medium-clue {
+  background: linear-gradient(135deg, #92400E, #D97706);
+  border-color: var(--gold);
+  color: #fff;
+  box-shadow: 0 0 12px rgba(245,158,11,0.4);
+}
+
+.word-token.weak-clue {
+  background: rgba(107,114,128,0.18);
+  border-color: rgba(107,114,128,0.35);
+  color: #78716C;
+}
+
+.word-token.noise-word {
+  background: rgba(107,114,128,0.08);
+  border-color: rgba(107,114,128,0.2);
+  color: #A8A29E;
+  opacity: 0.7;
+}
+
+@keyframes glowPulse {
+  0%, 100% { box-shadow: 0 0 18px rgba(5,150,105,0.55); }
+  50% { box-shadow: 0 0 32px rgba(5,150,105,0.9), 0 0 60px rgba(5,150,105,0.3); }
+}
+
+/* ==============================
+   INFO GRID
+   ============================== */
+.info-grid {
+  display: grid;
+  grid-template-columns: 1.6fr 1fr 1.4fr;
+  gap: 16px;
+  margin-bottom: 20px;
+}
+
+@media (max-width: 860px) { .info-grid { grid-template-columns: 1fr; } }
+
+.panel {
+  background: var(--glass-bg);
+  border: 1px solid var(--glass-border);
+  border-radius: 14px;
+  padding: 18px;
+  backdrop-filter: blur(16px);
+}
+
+.panel-title {
+  font-family: 'Cinzel', serif;
+  font-size: 0.78rem;
+  color: var(--gold);
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  margin-bottom: 14px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--glass-border-gold);
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.placeholder-text {
+  font-family: 'IM Fell English', serif;
+  font-style: italic;
+  font-size: 0.9rem;
+  color: var(--purple-light);
+  text-align: center;
+  padding: 22px 10px;
+  line-height: 1.6;
+  opacity: 0.75;
+}
+
+/* ── Inspector Panel ── */
+#word-stats { display: none; }
+
+.selected-word-display {
+  font-family: 'Cinzel Decorative', serif;
+  font-size: 1.4rem;
+  color: var(--gold-light);
+  text-align: center;
+  padding: 10px;
+  margin-bottom: 14px;
+  background: rgba(245,158,11,0.08);
+  border: 1px solid var(--glass-border-gold);
+  border-radius: 10px;
+  text-shadow: 0 0 20px var(--gold-glow);
+}
+
+.stat-section {
+  margin-bottom: 13px;
+  padding-bottom: 13px;
+  border-bottom: 1px solid rgba(167,139,250,0.12);
+}
+.stat-section:last-child { border-bottom: none; margin-bottom: 0; padding-bottom: 0; }
+
+.stat-header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+.stat-icon { font-size: 0.95rem; }
+.stat-name {
+  font-family: 'Cinzel', serif;
+  font-size: 0.7rem;
+  color: var(--purple-pale);
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+}
+
+.stat-detail {
+  font-size: 0.88rem;
+  color: var(--purple-pale);
+  line-height: 1.5;
+  margin-bottom: 6px;
+}
+.stat-detail strong { color: var(--gold-light); }
+
+.stat-bar-track {
+  height: 8px;
+  background: rgba(255,255,255,0.1);
+  border-radius: 4px;
+  overflow: hidden;
+  margin-top: 4px;
+}
+
+.stat-bar-fill {
+  height: 100%;
+  border-radius: 4px;
+  transition: width 0.6s cubic-bezier(0.34,1.56,0.64,1);
+  width: 0%;
+}
+.tf-fill { background: linear-gradient(90deg, var(--purple-dark), var(--purple-light)); }
+.tfidf-fill { background: linear-gradient(90deg, #065F46, #34D399); }
+
+.map-dots {
+  display: flex;
+  gap: 8px;
+  margin: 8px 0;
+}
+.map-dot {
+  width: 30px; height: 30px;
+  border-radius: 50%;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 0.65rem;
+  font-family: 'Cinzel', serif;
+  font-weight: 600;
+  border: 2px solid;
+  transition: all 0.3s;
+}
+.map-dot.has-word {
+  background: var(--gold);
+  border-color: var(--gold-dark);
+  color: var(--purple-deep);
+  box-shadow: 0 0 10px var(--gold-glow);
+}
+.map-dot.no-word {
+  background: rgba(255,255,255,0.06);
+  border-color: rgba(255,255,255,0.15);
+  color: rgba(255,255,255,0.3);
+}
+
+.clue-verdict {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 12px;
+  border-radius: 20px;
+  font-size: 0.8rem;
+  font-family: 'Cinzel', serif;
+  margin-top: 7px;
+  font-weight: 600;
+  letter-spacing: 0.3px;
+}
+.verdict-noise { background: rgba(107,114,128,0.25); color: #9CA3AF; border: 1px solid rgba(107,114,128,0.4); }
+.verdict-weak  { background: rgba(217,119,6,0.15); color: #D97706; border: 1px solid rgba(217,119,6,0.4); }
+.verdict-medium { background: rgba(245,158,11,0.2); color: var(--gold-light); border: 1px solid rgba(245,158,11,0.45); }
+.verdict-strong { background: rgba(5,150,105,0.2); color: #34D399; border: 1px solid rgba(5,150,105,0.5); box-shadow: 0 0 12px rgba(5,150,105,0.3); }
+
+/* ── Meter Panel ── */
+.meter-wrap { display: flex; flex-direction: column; gap: 14px; }
+
+.meter-track-container { position: relative; padding-bottom: 20px; }
+
+.meter-track {
+  height: 22px;
+  border-radius: 11px;
+  background: linear-gradient(90deg,
+    #4B5563 0%, #6B7280 20%,
+    #92400E 40%, #D97706 60%,
+    #F59E0B 75%, #059669 90%, #34D399 100%
+  );
+  position: relative;
+  box-shadow: inset 0 2px 6px rgba(0,0,0,0.35), 0 0 20px rgba(0,0,0,0.2);
+  overflow: visible;
+}
+
+.meter-needle {
+  position: absolute;
+  top: -8px;
+  width: 5px;
+  height: 38px;
+  background: white;
+  border-radius: 3px;
+  transform: translateX(-50%);
+  transition: left 0.7s cubic-bezier(0.34,1.56,0.64,1);
+  box-shadow: 0 0 12px rgba(255,255,255,0.9), 0 2px 8px rgba(0,0,0,0.4);
+  left: 5%;
+}
+.meter-needle::before {
+  content: '▼';
+  position: absolute;
+  bottom: -16px;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 10px;
+  color: white;
+}
+
+.meter-axis-labels {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 22px;
+  font-size: 0.72rem;
+  color: var(--purple-pale);
+  font-family: 'Crimson Pro', serif;
+  font-style: italic;
+}
+
+.meter-verdict {
+  background: rgba(255,255,255,0.05);
+  border: 1px solid var(--glass-border);
+  border-radius: 10px;
+  padding: 11px 14px;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 50px;
+}
+.verdict-icon-m { font-size: 1.4rem; }
+.verdict-text-m {
+  font-family: 'IM Fell English', serif;
+  font-size: 0.9rem;
+  color: var(--purple-pale);
+  font-style: italic;
+  line-height: 1.4;
+}
+
+.meter-legend {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.legend-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.78rem;
+  color: var(--purple-pale);
+}
+.legend-dot {
+  width: 10px; height: 10px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+.legend-dot.noise { background: #6B7280; }
+.legend-dot.medium { background: var(--gold); }
+.legend-dot.strong { background: #059669; box-shadow: 0 0 6px rgba(5,150,105,0.6); }
+
+/* ── Clue Board ── */
+.clue-pins { display: flex; flex-direction: column; gap: 8px; }
+
+.clue-pin {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 9px 13px;
+  background: rgba(245,158,11,0.08);
+  border: 1px solid var(--glass-border-gold);
+  border-radius: 10px;
+  animation: pinDrop 0.4s ease both;
+  cursor: pointer;
+  transition: background 0.2s;
+}
+.clue-pin:hover { background: rgba(245,158,11,0.15); }
+
+@keyframes pinDrop {
+  from { opacity: 0; transform: translateY(-12px) scale(0.95); }
+  to   { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+.pin-icon-el { font-size: 1.1rem; }
+.pin-word-el {
+  font-family: 'Cinzel', serif;
+  font-size: 0.85rem;
+  color: var(--gold-light);
+  flex: 1;
+}
+.pin-map-el {
+  font-size: 0.72rem;
+  color: var(--purple-light);
+  font-family: 'Crimson Pro', serif;
+}
+.pin-score-el {
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: #34D399;
+  font-family: 'Cinzel', serif;
+}
+
+/* ==============================
+   EXPLANATION PANEL
+   ============================== */
+.explanation-panel {
+  background: rgba(0,0,0,0.22);
+  border: 1px solid var(--glass-border);
+  border-left: 4px solid var(--gold);
+  border-radius: 0 14px 14px 0;
+  padding: 18px 22px;
+  margin-bottom: 20px;
+  backdrop-filter: blur(12px);
+}
+
+.explanation-stage {
+  font-family: 'Cinzel', serif;
+  font-size: 0.72rem;
+  color: var(--gold);
+  text-transform: uppercase;
+  letter-spacing: 1.5px;
+  margin-bottom: 9px;
+}
+
+.explanation-text {
+  font-family: 'Crimson Pro', serif;
+  font-size: 1rem;
+  color: #DDD6FE;
+  line-height: 1.7;
+}
+.explanation-text strong { color: var(--gold-light); }
+.explanation-text em { color: var(--purple-pale); }
+
+.insight-hint {
+  margin-top: 10px;
+  font-family: 'IM Fell English', serif;
+  font-style: italic;
+  font-size: 0.88rem;
+  color: var(--purple-light);
+  padding-top: 10px;
+  border-top: 1px dashed rgba(167,139,250,0.25);
+}
+
+/* ==============================
+   ACTION BUTTONS
+   ============================== */
+.actions {
+  display: flex;
+  gap: 13px;
+  justify-content: center;
+  flex-wrap: wrap;
+  margin-bottom: 28px;
+}
+
+.btn {
+  padding: 13px 26px;
+  border: none;
+  border-radius: 10px;
+  font-family: 'Cinzel', serif;
+  font-size: 0.82rem;
+  font-weight: 700;
+  letter-spacing: 0.5px;
+  cursor: pointer;
+  transition: all 0.22s ease;
+  position: relative;
+  overflow: hidden;
+}
+.btn::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(255,255,255,0.15) 0%, transparent 60%);
+  pointer-events: none;
+}
+.btn:hover { transform: translateY(-3px); }
+.btn:active { transform: translateY(-1px); }
+
+.btn-compare {
+  background: linear-gradient(135deg, #3B0764, #6D28D9, #7C3AED);
+  color: #E9D5FF;
+  border: 1.5px solid var(--purple-light);
+  box-shadow: 0 6px 20px rgba(109,40,217,0.45);
+}
+.btn-compare:hover { box-shadow: 0 10px 30px rgba(124,58,237,0.6); border-color: var(--purple-pale); }
+
+.btn-compute {
+  background: linear-gradient(135deg, #78350F, #B45309, #F59E0B);
+  color: #FFF;
+  border: 1.5px solid var(--gold-light);
+  box-shadow: 0 6px 20px rgba(245,158,11,0.4);
+}
+.btn-compute:hover { box-shadow: 0 10px 30px rgba(245,158,11,0.6); }
+
+.btn-next {
+  background: linear-gradient(135deg, #064E3B, #059669, #10B981);
+  color: #fff;
+  border: 1.5px solid #34D399;
+  box-shadow: 0 6px 20px rgba(16,185,129,0.35);
+}
+.btn-next:hover { box-shadow: 0 10px 30px rgba(16,185,129,0.55); }
+
+/* ==============================
+   NOTIFICATION TOAST
+   ============================== */
+.notification {
+  position: fixed;
+  bottom: 24px;
+  right: 24px;
+  background: linear-gradient(135deg, #1E0A4A, #4C1D95);
+  border: 1.5px solid var(--gold);
+  border-radius: 12px;
+  padding: 14px 20px;
+  color: var(--gold-light);
+  font-family: 'Cinzel', serif;
+  font-size: 0.82rem;
+  z-index: 200;
+  max-width: 300px;
+  transform: translateY(120px);
+  opacity: 0;
+  transition: all 0.45s cubic-bezier(0.34,1.56,0.64,1);
+  box-shadow: 0 8px 30px rgba(0,0,0,0.4), 0 0 20px var(--gold-glow);
+  pointer-events: none;
+}
+.notification.show { transform: translateY(0); opacity: 1; }
+
+/* ==============================
+   SCROLLBAR
+   ============================== */
+::-webkit-scrollbar { width: 8px; }
+::-webkit-scrollbar-track { background: var(--purple-deep); }
+::-webkit-scrollbar-thumb { background: var(--purple-dark); border-radius: 4px; }
+::-webkit-scrollbar-thumb:hover { background: var(--purple-main); }
+</style>
+</head>
+<body>
+
+<!-- ═══════════════════════════════════════════ -->
+<!--  HEADER                                      -->
+<!-- ═══════════════════════════════════════════ -->
+<header class="app-header">
+  <div class="header-left">
+    <h1 class="app-title">🗺️ Treasure Map TF-IDF Explorer</h1>
+    <p class="app-subtitle">Discover which words are clues — and which are just noise</p>
+  </div>
+  <div class="stage-tracker">
+    <div class="stage-step active" id="stage-1">
+      <span class="stage-num">1</span>
+      <span class="stage-label">Term Frequency</span>
+    </div>
+    <span class="stage-arrow">›</span>
+    <div class="stage-step" id="stage-2">
+      <span class="stage-num">2</span>
+      <span class="stage-label">Doc Frequency</span>
+    </div>
+    <span class="stage-arrow">›</span>
+    <div class="stage-step" id="stage-3">
+      <span class="stage-num">3</span>
+      <span class="stage-label">TF-IDF Power</span>
+    </div>
+  </div>
+</header>
+
+<!-- ═══════════════════════════════════════════ -->
+<!--  MAIN                                        -->
+<!-- ═══════════════════════════════════════════ -->
+<main class="app-main">
+
+  <!-- Set Banner -->
+  <div class="set-banner">
+    <div class="set-info">
+      <span class="set-emoji" id="set-emoji">🏝️</span>
+      <div class="set-text-group">
+        <h2 class="set-name" id="set-name">Island Mystery</h2>
+        <p class="set-story" id="set-story">Three explorers each mapped a different part of the same island chain.</p>
+      </div>
+    </div>
+    <div class="set-counter" id="set-counter">Set 1 / 6</div>
+  </div>
+
+  <!-- Maps Grid -->
+  <div class="maps-grid" id="maps-grid">
+    <!-- Injected by JS -->
+  </div>
+
+  <!-- Info Grid -->
+  <div class="info-grid">
+
+    <!-- Word Inspector -->
+    <div class="panel">
+      <div class="panel-title">🔍 Word Inspector</div>
+      <div id="inspector-placeholder" class="placeholder-text">
+        Click any word on the maps above to inspect its frequency and clue strength.
+      </div>
+      <div id="word-stats">
+        <div class="selected-word-display" id="selected-word-display">"—"</div>
+
+        <div class="stat-section">
+          <div class="stat-header">
+            <span class="stat-icon">📝</span>
+            <span class="stat-name">Term Frequency (TF)</span>
+          </div>
+          <div class="stat-detail" id="tf-detail">— times in — words = <strong>—</strong></div>
+          <div class="stat-bar-track"><div class="stat-bar-fill tf-fill" id="tf-bar"></div></div>
+        </div>
+
+        <div class="stat-section">
+          <div class="stat-header">
+            <span class="stat-icon">🗺️</span>
+            <span class="stat-name">Document Frequency (DF)</span>
+          </div>
+          <div class="map-dots" id="map-dots"></div>
+          <div class="stat-detail" id="df-detail">Appears in <strong>—</strong> of 3 maps → IDF = <strong>—</strong></div>
+        </div>
+
+        <div class="stat-section">
+          <div class="stat-header">
+            <span class="stat-icon">⚡</span>
+            <span class="stat-name">TF-IDF Score</span>
+          </div>
+          <div class="stat-detail" id="tfidf-detail">TF × IDF = <strong>—</strong></div>
+          <div class="stat-bar-track"><div class="stat-bar-fill tfidf-fill" id="tfidf-bar"></div></div>
+          <div id="clue-verdict" class="clue-verdict verdict-noise" style="display:none"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Clue Strength Meter -->
+    <div class="panel meter-panel">
+      <div class="panel-title">📊 Clue Strength Meter</div>
+      <div class="meter-wrap">
+        <div class="meter-track-container">
+          <div class="meter-track">
+            <div class="meter-needle" id="meter-needle"></div>
+          </div>
+          <div class="meter-axis-labels">
+            <span>Common Noise</span>
+            <span>Valuable Clue</span>
+          </div>
+        </div>
+        <div class="meter-verdict" id="meter-verdict">
+          <span class="verdict-icon-m">🔍</span>
+          <span class="verdict-text-m" id="verdict-text-m">Click a word to measure its clue strength</span>
+        </div>
+        <div class="meter-legend">
+          <div class="legend-item"><div class="legend-dot noise"></div><span>Common Noise — in all maps</span></div>
+          <div class="legend-item"><div class="legend-dot medium"></div><span>Moderate Clue</span></div>
+          <div class="legend-item"><div class="legend-dot strong"></div><span>Strong Clue — rare but frequent</span></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Treasure Clue Board -->
+    <div class="panel">
+      <div class="panel-title">📌 Treasure Clue Board</div>
+      <div id="clue-board-empty" class="placeholder-text">
+        Hit <strong style="color:var(--gold)">⚡ Compute TF-IDF</strong> to pin the strongest clue words here.
+      </div>
+      <div id="clue-board-pins" class="clue-pins"></div>
+    </div>
+
+  </div><!-- /info-grid -->
+
+  <!-- Explanation Panel -->
+  <div class="explanation-panel">
+    <div class="explanation-stage" id="expl-stage">Stage 1: Exploring Term Frequency</div>
+    <div class="explanation-text" id="expl-text">
+      Start by clicking any word on the maps. You will see how often that word appears
+      <strong>within that one map</strong>. A word appearing many times might seem important —
+      but is it found only here, or on every map?
+    </div>
+    <div class="insight-hint" id="expl-hint">
+      💡 <em>Try clicking a word like "island" — then try a rarer word like "volcano". What changes?</em>
+    </div>
+  </div>
+
+  <!-- Actions -->
+  <div class="actions">
+    <button class="btn btn-compare" onclick="compareAcrossMaps()">🗺️ Compare Across Maps</button>
+    <button class="btn btn-compute" onclick="computeAndReveal()">⚡ Compute TF-IDF</button>
+    <button class="btn btn-next" onclick="nextSet()">🎲 Next Treasure Set</button>
+  </div>
+
+</main>
+
+<!-- Toast -->
+<div class="notification" id="notification"></div>
+
+
+<!-- ═══════════════════════════════════════════ -->
+<!--  JAVASCRIPT                                  -->
+<!-- ═══════════════════════════════════════════ -->
+<script>
+/* ──────────────────────────────────────────────
+   DATA
+─────────────────────────────────────────────── */
+const TREASURE_SETS = [
+  {
+    name: "Island Mystery", emoji: "🏝️",
+    story: "Three explorers each mapped a different part of the same island chain. Some words appear on every map — others reveal something unique.",
+    maps: [
+      { title: "Captain's Map",      icon: "⚓", hdr: "#6B2107", words: ["island","sand","palm","volcano","cave","volcano","treasure","volcano","island","sand","palm","island"] },
+      { title: "Navigator's Chart",  icon: "🧭", hdr: "#78350F", words: ["island","sand","river","bridge","temple","ancient","temple","island","sand","bridge","temple","island"] },
+      { title: "Scout's Scroll",     icon: "📜", hdr: "#3B0764", words: ["island","sand","forest","ruins","waterfall","ruins","forest","island","sand","ruins","island","waterfall"] }
+    ]
+  },
+  {
+    name: "Desert Tombs", emoji: "🏜️",
+    story: "Three archaeologists explored sections of an ancient desert. Every map has desert and sand — but each section holds a different secret.",
+    maps: [
+      { title: "The Sphinx Quarter", icon: "🦁", hdr: "#7C2D12", words: ["desert","sand","pyramid","sphinx","tomb","scarab","sphinx","tomb","desert","pyramid","desert","sand","tomb"] },
+      { title: "The Oasis Route",    icon: "🌴", hdr: "#064E3B", words: ["desert","sand","oasis","well","caravan","silk","oasis","caravan","desert","sand","oasis","desert","caravan"] },
+      { title: "The Canyon Path",    icon: "🪨", hdr: "#374151", words: ["desert","sand","canyon","wind","cave","fossil","canyon","wind","desert","sand","canyon","desert","fossil"] }
+    ]
+  },
+  {
+    name: "Pirate Seas", emoji: "🏴‍☠️",
+    story: "Three pirates drew maps of different sea territories. All sailed the same ocean on ships — but each discovered something the others never saw.",
+    maps: [
+      { title: "Skull Cove Map",       icon: "💀", hdr: "#1C1917", words: ["ocean","ship","skull","crossbones","cannon","skull","treasure","cannon","ocean","ship","skull","ocean"] },
+      { title: "Harbor Town Chart",    icon: "⚓", hdr: "#1E3A5F", words: ["ocean","ship","harbor","dock","lantern","merchant","harbor","dock","ocean","ship","harbor","ocean","merchant"] },
+      { title: "Storm Reef Log",       icon: "🌊", hdr: "#164E63", words: ["ocean","ship","reef","coral","storm","whale","reef","coral","ocean","ship","reef","ocean","storm"] }
+    ]
+  },
+  {
+    name: "Mountain Quest", emoji: "🏔️",
+    story: "Three knights mapped different zones of a great mountain range. Snow and peaks appear everywhere — but each knight found something different.",
+    maps: [
+      { title: "The Fortress Keep",  icon: "🏰", hdr: "#4B5563", words: ["mountain","snow","fortress","sword","knight","armor","fortress","sword","mountain","snow","fortress","mountain","knight"] },
+      { title: "The Valley Village", icon: "🌾", hdr: "#365314", words: ["mountain","snow","valley","river","mill","harvest","valley","river","mountain","snow","valley","mountain","harvest"] },
+      { title: "The Bear Wilds",     icon: "🐻", hdr: "#3F1D0A", words: ["mountain","snow","cave","bear","wolf","hunter","cave","bear","mountain","snow","cave","mountain","wolf"] }
+    ]
+  },
+  {
+    name: "Ancient Cities", emoji: "🏛️",
+    story: "Three scholars mapped three districts of the same ancient city. All stone and streets — but each district hides its own knowledge.",
+    maps: [
+      { title: "The Library Quarter", icon: "📚", hdr: "#1E1B4B", words: ["city","stone","library","scroll","scholar","rune","library","scroll","city","stone","library","city","scholar"] },
+      { title: "The Market Plaza",    icon: "🪙", hdr: "#78350F", words: ["city","stone","market","gold","coin","trader","market","gold","city","stone","market","city","coin"] },
+      { title: "The Sacred Temple",   icon: "🕌", hdr: "#4A044E", words: ["city","stone","temple","priest","altar","ritual","temple","priest","city","stone","temple","city","altar"] }
+    ]
+  },
+  {
+    name: "Underground Caverns", emoji: "🕳️",
+    story: "Three spelunkers descended into different passages of an underground network. Every tunnel is cave and dark — but each passage has its own mystery.",
+    maps: [
+      { title: "The Crystal Passage", icon: "💎", hdr: "#1E3A5F", words: ["cave","dark","crystal","gem","glow","rune","crystal","gem","cave","dark","crystal","cave","glow"] },
+      { title: "The Spirit River",    icon: "👻", hdr: "#1F2937", words: ["cave","dark","river","boat","spirit","ghost","river","boat","cave","dark","river","cave","spirit"] },
+      { title: "The Spider Nest",     icon: "🕷️", hdr: "#0F172A", words: ["cave","dark","spider","web","silk","nest","spider","web","cave","dark","spider","cave","silk"] }
+    ]
+  }
+];
+
+/* ──────────────────────────────────────────────
+   STATE
+─────────────────────────────────────────────── */
+let currentSet      = 0;
+let selectedWord    = null;
+let selectedMapIdx  = null;
+let currentStage    = 1;
+let compareMode     = false;
+let tfidfRevealed   = false;
+let cachedTFIDF     = null;
+
+/* ──────────────────────────────────────────────
+   MATH
+─────────────────────────────────────────────── */
+function countWord(word, words) {
+  return words.filter(w => w === word).length;
+}
+
+function getWordStats(word, mapIdx, setIdx) {
+  const maps  = TREASURE_SETS[setIdx].maps;
+  const mWords = maps[mapIdx].words;
+  const N      = maps.length;
+  const cnt    = countWord(word, mWords);
+  const tf     = cnt / mWords.length;
+  const df     = maps.filter(m => m.words.includes(word)).length;
+  const idf    = Math.log(N / df);
+  return { count: cnt, total: mWords.length, tf, df, idf, tfidf: tf * idf };
+}
+
+function computeAllTFIDF(setIdx) {
+  const maps = TREASURE_SETS[setIdx].maps;
+  const N    = maps.length;
+  const rows = [];
+  maps.forEach((map, mi) => {
+    [...new Set(map.words)].forEach(word => {
+      const cnt = countWord(word, map.words);
+      const tf  = cnt / map.words.length;
+      const df  = maps.filter(m => m.words.includes(word)).length;
+      const idf = Math.log(N / df);
+      rows.push({ word, mapIdx: mi, count: cnt, tf, df, idf, tfidf: tf * idf });
+    });
+  });
+  return rows.sort((a, b) => b.tfidf - a.tfidf);
+}
+
+function maxTFIDF(setIdx) {
+  const rows = cachedTFIDF || computeAllTFIDF(setIdx);
+  return rows[0]?.tfidf || 1;
+}
+
+/* ──────────────────────────────────────────────
+   RENDER SET
+─────────────────────────────────────────────── */
+function renderSet(setIdx) {
+  const set = TREASURE_SETS[setIdx];
+
+  document.getElementById('set-emoji').textContent   = set.emoji;
+  document.getElementById('set-name').textContent    = set.name;
+  document.getElementById('set-story').textContent   = set.story;
+  document.getElementById('set-counter').textContent = `Set ${setIdx + 1} / ${TREASURE_SETS.length}`;
+
+  const grid = document.getElementById('maps-grid');
+  grid.innerHTML = '';
+  set.maps.forEach((map, mi) => grid.appendChild(buildMapPanel(map, mi)));
+
+  // reset state
+  selectedWord   = null;
+  selectedMapIdx = null;
+  currentStage   = 1;
+  compareMode    = false;
+  tfidfRevealed  = false;
+  cachedTFIDF    = null;
+
+  resetInspector();
+  resetMeter();
+  resetClueBoard();
+  setStageUI(1);
+  setExplanation(1, null);
+}
+
+function buildMapPanel(map, mi) {
+  const panel = document.createElement('div');
+  panel.className = 'map-panel';
+
+  panel.innerHTML = `
+    <div class="map-panel-header" style="background:linear-gradient(135deg,${map.hdr},${map.hdr}CC)">
+      <span class="map-icon">${map.icon}</span>
+      <span class="map-title">${map.title}</span>
+      <span class="map-word-count">${map.words.length} words</span>
+    </div>
+    <div class="map-body" id="map-body-${mi}"></div>
+    <div class="map-compass">🧭</div>
+  `;
+
+  const body = panel.querySelector(`#map-body-${mi}`);
+  map.words.forEach((word, wi) => {
+    const span = document.createElement('span');
+    span.className = 'word-token';
+    span.textContent = word;
+    span.dataset.word    = word;
+    span.dataset.mapIdx  = mi;
+    span.dataset.wordIdx = wi;
+    span.addEventListener('click', () => handleWordClick(word, mi));
+    body.appendChild(span);
+  });
+
+  return panel;
+}
+
+/* ──────────────────────────────────────────────
+   WORD CLICK
+─────────────────────────────────────────────── */
+function handleWordClick(word, mapIdx) {
+  selectedWord   = word;
+  selectedMapIdx = mapIdx;
+
+  applyHighlights(word, mapIdx);
+
+  const stats = getWordStats(word, mapIdx, currentSet);
+  updateInspector(word, mapIdx, stats);
+  updateMeter(stats);
+  setExplanation(currentStage, { word, mapIdx, stats });
+}
+
+function applyHighlights(word, mapIdx) {
+  document.querySelectorAll('.word-token').forEach(tok => {
+    // preserve tfidf classes if revealed
+    if (!tfidfRevealed) {
+      tok.classList.remove('selected','cross-map-highlight');
+    } else {
+      tok.classList.remove('selected','cross-map-highlight');
+    }
+  });
+
+  if (compareMode) {
+    document.querySelectorAll(`.word-token[data-word="${word}"]`).forEach(tok => {
+      tok.classList.add('cross-map-highlight');
+    });
+  } else {
+    const body = document.getElementById(`map-body-${mapIdx}`);
+    if (body) {
+      body.querySelectorAll(`.word-token[data-word="${word}"]`).forEach(tok => {
+        tok.classList.add('selected');
+      });
+    }
+  }
+}
+
+/* ──────────────────────────────────────────────
+   INSPECTOR
+─────────────────────────────────────────────── */
+function updateInspector(word, mapIdx, stats) {
+  document.getElementById('inspector-placeholder').style.display = 'none';
+  document.getElementById('word-stats').style.display = 'block';
+
+  document.getElementById('selected-word-display').textContent = `"${word}"`;
+
+  // TF
+  document.getElementById('tf-detail').innerHTML =
+    `<strong>${stats.count}</strong> times in <strong>${stats.total}</strong> words = TF = <strong>${stats.tf.toFixed(4)}</strong>`;
+  document.getElementById('tf-bar').style.width = `${Math.min(stats.tf * 300, 100)}%`;
+
+  // DF dots
+  const dotsEl = document.getElementById('map-dots');
+  dotsEl.innerHTML = '';
+  TREASURE_SETS[currentSet].maps.forEach((m, i) => {
+    const d = document.createElement('div');
+    const has = m.words.includes(word);
+    d.className = `map-dot ${has ? 'has-word' : 'no-word'}`;
+    d.textContent = `M${i+1}`;
+    d.title = `${m.title}: ${has ? 'contains "'+word+'"' : 'does not contain "'+word+'"'}`;
+    dotsEl.appendChild(d);
+  });
+  document.getElementById('df-detail').innerHTML =
+    `Appears in <strong>${stats.df}</strong> of 3 maps &rarr; IDF = log(3/${stats.df}) = <strong>${stats.idf.toFixed(4)}</strong>`;
+
+  // TF-IDF
+  document.getElementById('tfidf-detail').innerHTML =
+    `TF &times; IDF = <strong>${stats.tfidf.toFixed(4)}</strong>`;
+
+  const mx = maxTFIDF(currentSet);
+  document.getElementById('tfidf-bar').style.width = `${Math.min((stats.tfidf / mx) * 100, 100)}%`;
+
+  const verdict = getVerdict(stats.tfidf, mx);
+  const vEl = document.getElementById('clue-verdict');
+  vEl.textContent = verdict.label;
+  vEl.className   = `clue-verdict ${verdict.cls}`;
+  vEl.style.display = 'inline-flex';
+}
+
+function resetInspector() {
+  document.getElementById('inspector-placeholder').style.display = 'block';
+  document.getElementById('word-stats').style.display = 'none';
+  document.getElementById('clue-verdict').style.display = 'none';
+  document.getElementById('tf-bar').style.width    = '0%';
+  document.getElementById('tfidf-bar').style.width = '0%';
+}
+
+function getVerdict(tfidf, mx) {
+  const r = tfidf / mx;
+  if (tfidf === 0)  return { label: '⚫ Common Noise — appears in all maps',       cls: 'verdict-noise'  };
+  if (r >= 0.60)    return { label: '🟢 Strong Clue — rare but frequent here!',   cls: 'verdict-strong' };
+  if (r >= 0.25)    return { label: '🟡 Moderate Clue — somewhat distinctive',    cls: 'verdict-medium' };
+  return              { label: '🔸 Weak Clue — too common or too rare',            cls: 'verdict-weak'   };
+}
+
+/* ──────────────────────────────────────────────
+   METER
+─────────────────────────────────────────────── */
+function updateMeter(stats) {
+  const mx  = maxTFIDF(currentSet);
+  let pos   = (stats.tfidf === 0) ? 4 : 10 + (stats.tfidf / mx) * 80;
+  pos       = Math.min(Math.max(pos, 4), 94);
+
+  document.getElementById('meter-needle').style.left = `${pos}%`;
+
+  const verdict = getVerdict(stats.tfidf, mx);
+  const iconMap = { 'verdict-strong':'🌟', 'verdict-medium':'🔶', 'verdict-noise':'💨', 'verdict-weak':'🔸' };
+  document.getElementById('meter-verdict').querySelector('.verdict-icon-m').textContent = iconMap[verdict.cls] || '🔍';
+  document.getElementById('verdict-text-m').textContent =
+    verdict.cls === 'verdict-strong' ? `"${selectedWord}" is a STRONG clue!` :
+    verdict.cls === 'verdict-medium' ? `"${selectedWord}" is a moderate clue` :
+    verdict.cls === 'verdict-noise'  ? `"${selectedWord}" is common noise everywhere` :
+    `"${selectedWord}" has weak distinguishing power`;
+}
+
+function resetMeter() {
+  document.getElementById('meter-needle').style.left = '4%';
+  document.getElementById('meter-verdict').querySelector('.verdict-icon-m').textContent = '🔍';
+  document.getElementById('verdict-text-m').textContent = 'Click a word to measure its clue strength';
+}
+
+/* ──────────────────────────────────────────────
+   COMPARE ACROSS MAPS
+─────────────────────────────────────────────── */
+function compareAcrossMaps() {
+  if (!selectedWord) {
+    showNotification('💡 Click a word on a map first, then compare!');
+    return;
+  }
+  compareMode  = true;
+  currentStage = Math.max(currentStage, 2);
+  setStageUI(currentStage);
+
+  applyHighlights(selectedWord, selectedMapIdx);
+
+  const stats = getWordStats(selectedWord, selectedMapIdx, currentSet);
+  setExplanation(2, { word: selectedWord, mapIdx: selectedMapIdx, stats });
+  showNotification(`🗺️ Showing "${selectedWord}" across all 3 maps`);
+}
+
+/* ──────────────────────────────────────────────
+   COMPUTE TF-IDF
+─────────────────────────────────────────────── */
+function computeAndReveal() {
+  cachedTFIDF   = computeAllTFIDF(currentSet);
+  tfidfRevealed = true;
+  compareMode   = false;
+  currentStage  = 3;
+  setStageUI(3);
+
+  colorAllTokens();
+  populateClueBoard();
+  setExplanation(3, null);
+
+  if (selectedWord && selectedMapIdx !== null) {
+    const stats = getWordStats(selectedWord, selectedMapIdx, currentSet);
+    updateInspector(selectedWord, selectedMapIdx, stats);
+    updateMeter(stats);
+  }
+
+  showNotification('⚡ TF-IDF computed! Words glow by clue strength.');
+}
+
+function colorAllTokens() {
+  const mx = cachedTFIDF[0]?.tfidf || 1;
+  const lookup = {};
+  cachedTFIDF.forEach(d => { lookup[`${d.mapIdx}_${d.word}`] = d.tfidf; });
+
+  document.querySelectorAll('.word-token').forEach(tok => {
+    tok.classList.remove('selected','cross-map-highlight','strong-clue','medium-clue','weak-clue','noise-word');
+    const key   = `${tok.dataset.mapIdx}_${tok.dataset.word}`;
+    const tfidf = lookup[key] ?? 0;
+    const r     = tfidf / mx;
+
+    if      (tfidf === 0) tok.classList.add('noise-word');
+    else if (r >= 0.60)   tok.classList.add('strong-clue');
+    else if (r >= 0.25)   tok.classList.add('medium-clue');
+    else                  tok.classList.add('weak-clue');
+  });
+}
+
+function populateClueBoard() {
+  const empty = document.getElementById('clue-board-empty');
+  const pins  = document.getElementById('clue-board-pins');
+  pins.innerHTML = '';
+  empty.style.display = 'none';
+
+  const top = cachedTFIDF.filter(d => d.tfidf > 0).slice(0, 6);
+  if (!top.length) { empty.style.display = 'block'; return; }
+
+  const mx   = cachedTFIDF[0]?.tfidf || 1;
+  const maps = TREASURE_SETS[currentSet].maps;
+
+  top.forEach((d, i) => {
+    const pin = document.createElement('div');
+    pin.className = 'clue-pin';
+    pin.style.animationDelay = `${i * 80}ms`;
+    const r    = d.tfidf / mx;
+    const icon = r >= 0.60 ? '🌟' : r >= 0.25 ? '🔶' : '🔸';
+    pin.innerHTML = `
+      <span class="pin-icon-el">${icon}</span>
+      <span class="pin-word-el">${d.word}</span>
+      <span class="pin-map-el">${maps[d.mapIdx].icon} Map ${d.mapIdx + 1}</span>
+      <span class="pin-score-el">${d.tfidf.toFixed(4)}</span>
+    `;
+    pin.addEventListener('click', () => handleWordClick(d.word, d.mapIdx));
+    pins.appendChild(pin);
+  });
+}
+
+function resetClueBoard() {
+  document.getElementById('clue-board-empty').style.display = 'block';
+  document.getElementById('clue-board-pins').innerHTML = '';
+}
+
+/* ──────────────────────────────────────────────
+   STAGE UI
+─────────────────────────────────────────────── */
+function setStageUI(stage) {
+  for (let i = 1; i <= 3; i++) {
+    const el = document.getElementById(`stage-${i}`);
+    el.classList.remove('active','done');
+    if      (i < stage)  el.classList.add('done');
+    else if (i === stage) el.classList.add('active');
+  }
+}
+
+/* ──────────────────────────────────────────────
+   EXPLANATIONS
+─────────────────────────────────────────────── */
+function setExplanation(stage, ctx) {
+  const stageEl = document.getElementById('expl-stage');
+  const textEl  = document.getElementById('expl-text');
+  const hintEl  = document.getElementById('expl-hint');
+
+  if (stage === 1) {
+    stageEl.textContent = 'Stage 1 — Exploring Term Frequency';
+    if (ctx) {
+      const { word, mapIdx, stats } = ctx;
+      const mapName = TREASURE_SETS[currentSet].maps[mapIdx].title;
+      textEl.innerHTML = `
+        You clicked <strong>"${word}"</strong> in <em>${mapName}</em>.
+        It appears <strong>${stats.count} time${stats.count !== 1 ? 's' : ''}</strong>
+        out of ${stats.total} total words &mdash;
+        a Term Frequency of <strong>TF = ${stats.count}/${stats.total} = ${stats.tf.toFixed(3)}</strong>.
+        <br><br>
+        <em>Term Frequency (TF) = number of times the word appears ÷ total words in the document.</em>
+        A higher TF means this word is used a lot in this map. But does that make it a great clue?
+      `;
+      hintEl.innerHTML = `💡 <em>Now try <strong>Compare Across Maps</strong> to see if "${word}" appears in other maps too.</em>`;
+    } else {
+      textEl.innerHTML = `
+        Start by clicking any word on the maps. You will see how often that word appears
+        <strong>within that one map</strong>. A word appearing many times might seem important —
+        but is it only in this map, or everywhere?
+      `;
+      hintEl.innerHTML = `💡 <em>Try clicking a common word like "island" — then try a rarer word like "volcano". What changes?</em>`;
+    }
+  }
+
+  else if (stage === 2) {
+    stageEl.textContent = 'Stage 2 — Document Frequency: How Many Maps Share This Word?';
+    if (ctx) {
+      const { word, stats } = ctx;
+      const N = TREASURE_SETS[currentSet].maps.length;
+      const idfNote = stats.df === N
+        ? `IDF = log(${N}/${stats.df}) = <strong>0</strong> &mdash; this word is on every map. It tells us <em>nothing</em> unique!`
+        : `IDF = log(${N}/${stats.df}) = <strong>${stats.idf.toFixed(3)}</strong> &mdash; this word is in fewer maps. More distinctive!`;
+      textEl.innerHTML = `
+        <strong>"${word}"</strong> appears in <strong>${stats.df} out of ${N} maps</strong>
+        (see the gold / grey dots in the inspector).
+        <br><br>
+        ${idfNote}
+        <br><br>
+        <em>Inverse Document Frequency (IDF) = log(total maps ÷ maps containing the word).</em>
+        When a word appears in <strong>every</strong> map, IDF equals zero &mdash;
+        it becomes invisible as a unique clue!
+      `;
+      hintEl.innerHTML = `💡 <em>Now hit <strong>⚡ Compute TF-IDF</strong> to multiply TF &times; IDF and reveal the true clue words!</em>`;
+    } else {
+      textEl.innerHTML = `
+        Now we ask: does this word appear on <strong>all</strong> maps, or just <strong>one</strong>?
+        A word appearing everywhere (like "island" or "sand") gets Document Frequency = 3 and IDF = 0.
+        It becomes worthless as a clue!
+      `;
+      hintEl.innerHTML = `💡 <em>Click any word, then "Compare Across Maps" to see how many maps share it.</em>`;
+    }
+  }
+
+  else if (stage === 3) {
+    stageEl.textContent = 'Stage 3 — TF-IDF: Finding the Strongest Clues!';
+    textEl.innerHTML = `
+      <strong>TF-IDF = Term Frequency &times; Inverse Document Frequency.</strong>
+      <br><br>
+      Words that appear <strong>often in one map</strong> but <strong>rarely across all maps</strong>
+      earn the highest TF-IDF score. These are your treasure clues! 🌟
+      <br><br>
+      Words like <em>"island"</em> and <em>"sand"</em> are on every map &mdash; their TF-IDF = 0.
+      But words like <em>"volcano"</em> or <em>"ruins"</em>, found mainly on one map with high frequency,
+      earn high scores. The <strong>Treasure Clue Board</strong> now shows the top scoring words!
+    `;
+    hintEl.innerHTML = `💡 <em>Click the glowing green words to confirm their scores. These are the strongest treasure clues!</em>`;
+  }
+}
+
+/* ──────────────────────────────────────────────
+   NEXT SET
+─────────────────────────────────────────────── */
+function nextSet() {
+  currentSet = (currentSet + 1) % TREASURE_SETS.length;
+  renderSet(currentSet);
+  showNotification(`🗺️ New treasure set: ${TREASURE_SETS[currentSet].name}`);
+}
+
+/* ──────────────────────────────────────────────
+   NOTIFICATION
+─────────────────────────────────────────────── */
+function showNotification(msg) {
+  const el = document.getElementById('notification');
+  el.textContent = msg;
+  el.classList.add('show');
+  clearTimeout(el._timer);
+  el._timer = setTimeout(() => el.classList.remove('show'), 3200);
+}
+
+/* ──────────────────────────────────────────────
+   INIT
+─────────────────────────────────────────────── */
+renderSet(0);
+</script>
+</body>
+</html>
